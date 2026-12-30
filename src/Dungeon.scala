@@ -11,36 +11,39 @@ import java.awt.event.{KeyAdapter, KeyEvent}
 object Dungeon extends App {
 
   // ---------- 1. Settings ----------
-  // We use val because these numbers never change during the game.
 
   // The room is a grid, like a chessboard: 13 columns and 9 rows
   val nCol: Int = 13
   val nRow: Int = 9
 
-  // Each cell is a square of 50 x 50 pixels
-  val cellSize: Int = 50
+  // Each cell is a square of 100 x 100 pixels
+  val cellSize: Int = 100
 
-  // width  = 13 cells * 50 pixels = 650 pixels
-  // height =  9 cells * 50 pixels = 450 pixels
+  // width  = 13 cells * 100 pixels = 1300 pixels
+  // height =  9 cells * 100 pixels =  900 pixels
   // If we change cellSize, the window changes too: nothing else to correct.
   val width: Int = nCol * cellSize
   val height: Int = nRow * cellSize
 
+  // The enemy waits 20 turns between two steps. A smaller number makes him faster.
+  val enemyDelay: Int = 20
+
   // ---------- 2. Game objects ----------
 
   // "new" creates an object from a class. FunGraphics is a class, display is our window.
-  // The order is important: first the width, then the height.
   val display: FunGraphics = new FunGraphics(width, height, "Dungeon: The Last Lantern")
 
   // The hero starts in row 4, column 3.
   // hero is a val: it is always the same hero. Only his row and col change.
   val hero: Hero = new Hero(4, 3)
-  val enemy:Enemy = new Enemy(5,7)
+
+  // The enemy starts in row 5, column 7. His light reaches 2 cells around him.
+  val enemy: Enemy = new Enemy(5, 7, 2)
 
   // ---------- 3. Drawing ----------
 
   /**
-   * Draws the whole picture: first the room, then the hero on top of it.
+   * Draws the whole picture: first the room with the light, then the hero and the enemy.
    * This is only the recipe. It does nothing until we call draw().
    */
   def draw(): Unit = {
@@ -52,28 +55,44 @@ object Dungeon extends App {
       // Erase the old picture. Otherwise we would see all the old circles of the hero.
       display.clear()
 
-      // The color works like a brush: it stays the same until we change it.
-      // At the end of draw() the brush is red, so here we go back to black.
-      display.setColor(Color.BLACK)
+      // We ask only once, before the loops: the answer is the same for all the cells
+      val heroIsSeen: Boolean = enemy.sees(hero.row, hero.col)
 
-      // Two loops, one inside the other: for each x, we go through all the y.
-      // "by cellSize" jumps from cell to cell: 0, 50, 100, 150...
-      for (x <- 0 until width by cellSize) {
-        for (y <- 0 until height by cellSize) {
+      // Two loops, one inside the other: for each column, we go through all the rows.
+      // We count cells (1, 2, 3...) and not pixels, because enemy.sees needs a row and a column.
+      // "to" includes the last number: column 13 and row 9 are drawn too.
+      for (col <- 1 to nCol) {
+        for (row <- 1 to nRow) {
+
+          // From cell to pixels: column 1 -> 0, column 2 -> 100, column 3 -> 200...
+          val x: Int = (col - 1) * cellSize
+          val y: Int = (row - 1) * cellSize
+
+          // We ask the enemy: "is this cell in your light?" If yes, we paint it.
+          // Orange is the alarm: the enemy sees the hero. Otherwise the light is yellow.
+          if (enemy.sees(row, col)) {
+            if (heroIsSeen) display.setColor(Color.ORANGE)
+            else display.setColor(Color.YELLOW)
+            display.drawFillRect(x, y, cellSize, cellSize)
+          }
+
+          // The color works like a brush: it stays the same until we change it.
+          // So we go back to black for the lines.
+          // The line comes after the light: otherwise the light would hide it.
+          display.setColor(Color.BLACK)
           display.drawRect(x, y, cellSize, cellSize)
         }
       }
 
       // From cell to pixels. Example with column 3:
       //   there are 2 cells on its left  -> 3 - 1 = 2
-      //   each cell has 50 pixels        -> 2 * 50 = 100
-      // The circle (40) is smaller than the cell (50): 10 pixels are free,
+      //   each cell has 100 pixels       -> 2 * 100 = 200
+      // The circle (90) is smaller than the cell (100): 10 pixels are free,
       // so + 5 leaves 5 pixels on each side and the circle is in the middle.
       display.setColor(Color.BLUE)
       display.drawFilledCircle((hero.col - 1) * cellSize + 5, (hero.row - 1) * cellSize + 5, cellSize - 10)
 
       // The enemy is drawn like the hero, with his own row and col.
-      // Example: column 7 -> (7 - 1) * 50 = 300, row 5 -> (5 - 1) * 50 = 200
       // He is drawn after the hero: if they are in the same cell, we see the enemy on top.
       display.setColor(Color.RED)
       display.drawFilledCircle((enemy.col - 1) * cellSize + 5, (enemy.row - 1) * cellSize + 5, cellSize - 10)
@@ -108,7 +127,13 @@ object Dungeon extends App {
   // The condition is always true, so the loop never stops.
   // Be careful: code written after this loop would never run.
 
+  // How many turns the enemy must still wait before his next step.
+  // It is created before the loop: inside, it would go back to 0 at each turn.
+  var enemyWait: Int = 0
+
   while (true) {
+
+    // ----- The hero -----
     // && means "and": the key must be the right one AND there must be a cell left.
     // Example: in column 13, 13 < 13 is false, so the hero stays in the room.
     // VK_RIGHT is the name of the number 39. A name is easier to read.
@@ -130,7 +155,45 @@ object Dungeon extends App {
     // It must be after the four tests: before them, they would read an empty note.
     lastKey = 0
 
-    // Show the hero in his new place
+    // ----- The enemy -----
+    // The loop turns 60 times per second: without a pause, the enemy would be too fast.
+    if (enemyWait > 0) {
+      // He is still waiting: one turn less. 20, 19, 18... until 0
+      enemyWait -= 1
+    }
+    else {
+      // The pause is finished: the enemy takes one step. But where to?
+      if (enemy.sees(hero.row, hero.col)) {
+        // The hero is in the light: the target is the hero
+        enemy.goTo(hero.row, hero.col)
+      }
+      else {
+        // The hero is not in the light: the target is the post. At home, goTo does nothing.
+        enemy.goTo(enemy.homeRow, enemy.homeCol)
+      }
+      // Start a new pause. 60 turns / 20 = about 3 steps per second
+      enemyWait = enemyDelay
+    }
+
+    // ----- Is the hero caught? -----
+    // Caught = the same row AND the same column.
+    // We check after both have moved: the enemy can walk onto the hero, or the hero onto the enemy.
+    if (hero.row == enemy.row && hero.col == enemy.col) {
+      // Show the catch for half a second. Otherwise the player would not understand what happened.
+      draw()
+      Thread.sleep(500)
+
+      // The room starts again: everybody goes back to his first cell
+      hero.reset()
+      enemy.reset()
+
+      // Forget the keys pressed during the pause, and give the hero a little time
+      lastKey = 0
+      enemyWait = enemyDelay
+    }
+
+    // ----- The picture -----
+    // Show the hero and the enemy in their new places
     draw()
 
     // Wait a little, so that the game has the same speed on every computer
