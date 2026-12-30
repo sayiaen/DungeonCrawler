@@ -44,34 +44,41 @@ object Dungeon extends App {
    * This is only the recipe. It does nothing until we call draw().
    */
   def draw(): Unit = {
-    // Erase the old picture. Otherwise we would see all the old circles of the hero.
-    display.clear()
 
-    // The color works like a brush: it stays the same until we change it.
-    // At the end of draw() the brush is blue, so here we go back to black.
-    display.setColor(Color.BLACK)
+    // FunGraphics copies our picture to the screen all the time, even in the middle of draw().
+    // Then some lines are missing. synchronized means: "wait until this block is finished".
+    display.frontBuffer.synchronized {
 
-    // Two loops, one inside the other: for each x, we go through all the y.
-    // "by cellSize" jumps from cell to cell: 0, 50, 100, 150...
-    for (x <- 0 until width by cellSize) {
-      for (y <- 0 until height by cellSize) {
-        display.drawRect(x, y, cellSize, cellSize)
+      // Erase the old picture. Otherwise we would see all the old circles of the hero.
+      display.clear()
+
+      // The color works like a brush: it stays the same until we change it.
+      // At the end of draw() the brush is red, so here we go back to black.
+      display.setColor(Color.BLACK)
+
+      // Two loops, one inside the other: for each x, we go through all the y.
+      // "by cellSize" jumps from cell to cell: 0, 50, 100, 150...
+      for (x <- 0 until width by cellSize) {
+        for (y <- 0 until height by cellSize) {
+          display.drawRect(x, y, cellSize, cellSize)
+        }
       }
-    }
 
-    // From cell to pixels. Example with column 3:
-    //   there are 2 cells on its left  -> 3 - 1 = 2
-    //   each cell has 50 pixels        -> 2 * 50 = 100
-    // The circle (40) is smaller than the cell (50): 10 pixels are free,
-    // so + 5 leaves 5 pixels on each side and the circle is in the middle.
-    display.setColor(Color.BLUE)
-    display.drawFilledCircle((hero.col - 1) * cellSize + 5, (hero.row - 1) * cellSize + 5, cellSize - 10)
+      // From cell to pixels. Example with column 3:
+      //   there are 2 cells on its left  -> 3 - 1 = 2
+      //   each cell has 50 pixels        -> 2 * 50 = 100
+      // The circle (40) is smaller than the cell (50): 10 pixels are free,
+      // so + 5 leaves 5 pixels on each side and the circle is in the middle.
+      display.setColor(Color.BLUE)
+      display.drawFilledCircle((hero.col - 1) * cellSize + 5, (hero.row - 1) * cellSize + 5, cellSize - 10)
 
-    // The enemy is drawn like the hero, with his own row and col.
-    // Example: column 7 -> (7 - 1) * 50 = 300, row 5 -> (5 - 1) * 50 = 200
-    // He is drawn after the hero: if they are in the same cell, we see the enemy on top.
-    display.setColor(Color.RED)
-    display.drawFilledCircle((enemy.col - 1) * cellSize + 5, (enemy.row - 1) * cellSize + 5, cellSize - 10)
+      // The enemy is drawn like the hero, with his own row and col.
+      // Example: column 7 -> (7 - 1) * 50 = 300, row 5 -> (5 - 1) * 50 = 200
+      // He is drawn after the hero: if they are in the same cell, we see the enemy on top.
+      display.setColor(Color.RED)
+      display.drawFilledCircle((enemy.col - 1) * cellSize + 5, (enemy.row - 1) * cellSize + 5, cellSize - 10)
+
+    } // end of synchronized
   }
 
   // ---------- 4. Keyboard ----------
