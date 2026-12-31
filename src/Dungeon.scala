@@ -40,10 +40,15 @@ object Dungeon extends App {
   // The enemy starts in row 5, column 7. His light reaches 2 cells around him.
   val enemy: Enemy = new Enemy(5, 7, 2)
 
+  // The exit: the green cell in the top right corner. The hero must reach it to finish the map.
+  // It is only a place, it never moves: two numbers are enough, we do not need a class.
+  val exitRow: Int = 1
+  val exitCol: Int = 13
+
   // ---------- 3. Drawing ----------
 
   /**
-   * Draws the whole picture: first the room with the light, then the hero and the enemy.
+   * Draws the whole picture: first the exit, then the room with the light, then the hero and the enemy.
    * This is only the recipe. It does nothing until we call draw().
    */
   def draw(): Unit = {
@@ -54,6 +59,11 @@ object Dungeon extends App {
 
       // Erase the old picture. Otherwise we would see all the old circles of the hero.
       display.clear()
+
+      // The exit is drawn first: what comes later is painted on top of it.
+      // Careful with the order: x comes from the column, y comes from the row.
+      display.setColor(Color.GREEN)
+      display.drawFillRect((exitCol - 1) * cellSize, (exitRow - 1) * cellSize, cellSize, cellSize)
 
       // We ask only once, before the loops: the answer is the same for all the cells
       val heroIsSeen: Boolean = enemy.sees(hero.row, hero.col)
@@ -124,14 +134,17 @@ object Dungeon extends App {
 
   // ---------- 5. Game loop ----------
   // Like a film: 60 pictures per second. Each turn of the loop makes one picture.
-  // The condition is always true, so the loop never stops.
-  // Be careful: code written after this loop would never run.
+  // The loop turns as long as the map is not finished.
 
   // How many turns the enemy must still wait before his next step.
   // It is created before the loop: inside, it would go back to 0 at each turn.
   var enemyWait: Int = 0
 
-  while (true) {
+  // Has the hero reached the exit? At the beginning: no.
+  var mapFinished: Boolean = false
+
+  // ! means "not": the loop continues while the map is NOT finished
+  while (!mapFinished) {
 
     // ----- The hero -----
     // && means "and": the key must be the right one AND there must be a cell left.
@@ -155,9 +168,24 @@ object Dungeon extends App {
     // It must be after the four tests: before them, they would read an empty note.
     lastKey = 0
 
+    // ----- Has the hero reached the exit? -----
+    // The same row AND the same column as the exit.
+    if (hero.row == exitRow && hero.col == exitCol) {
+      // Is the exit free? The enemy is in another cell if his row OR his column is different.
+      // One difference is enough: (1, 5) and (1, 13) have the same row, but they are two cells.
+      if (enemy.row != exitRow || enemy.col != exitCol) {
+        println("Map finished!")
+        // The loop reads this at the start of the next turn, and then it stops
+        mapFinished = true
+      }
+      // If the enemy is on the exit, nothing happens here:
+      // the test "Is the hero caught?" below starts the room again.
+    }
+
     // ----- The enemy -----
+    // else: he plays only if the hero has not reached the exit in this turn.
     // The loop turns 60 times per second: without a pause, the enemy would be too fast.
-    if (enemyWait > 0) {
+    else if (enemyWait > 0) {
       // He is still waiting: one turn less. 20, 19, 18... until 0
       enemyWait -= 1
     }
@@ -168,8 +196,9 @@ object Dungeon extends App {
         enemy.goTo(hero.row, hero.col)
       }
       else {
-        // The hero is not in the light: the target is the post. At home, goTo does nothing.
-        enemy.goTo(enemy.homeRow, enemy.homeCol)
+        // The hero is not in the light: the enemy continues his random walk.
+        // He needs the size of the room, to know where the walls are.
+        enemy.wander(nRow, nCol)
       }
       // Start a new pause. 60 turns / 20 = about 3 steps per second
       enemyWait = enemyDelay
